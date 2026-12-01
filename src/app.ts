@@ -4,6 +4,7 @@ import rateLimit from '@fastify/rate-limit';
 import helmet from '@fastify/helmet';
 import Fastify from 'fastify';
 import { z } from 'zod';
+import jwt from '@fastify/jwt';
 import {
   createTask,
   getTasks,
@@ -28,6 +29,13 @@ export async function buildApp() {
   });
 
   await app.register(helmet);
+
+  await app.register(jwt, {
+    secret: env.JWT_SECRET,
+    sign: {
+      expiresIn: '1h',
+    },
+  });
 
   await app.register(rateLimit, {
     max: 100,

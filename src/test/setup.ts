@@ -17,15 +17,34 @@ if (process.env.DB_NAME !== 'ai_task_api_test') {
 // Import the pool only after loading test environment variables.
 const { pool } = await import('../config/database.js');
 
-// Ensure the test database has the tasks table.
-await pool.query(`
-  CREATE TABLE IF NOT EXISTS tasks (
-    id UUID PRIMARY KEY,
-    title VARCHAR(200) NOT NULL,
-    description VARCHAR(1000),
-    status VARCHAR(20) NOT NULL DEFAULT 'pending',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT tasks_status_check
-      CHECK (status IN ('pending', 'in_progress', 'completed'))
-  )
+// Verify that database migrations have been applied.
+const result = await pool.query(`
+  SELECT
+    to_regclass('public.users') AS users_table,
+    to_regclass('public.tasks') AS tasks_table,
+    to_regclass('public.migration_meta') AS migration_table
 `);
+
+const schema = result.rows[0];
+
+if (!schema.users_table || !schema.tasks_table || !schema.migration_table) {
+  throw new Error(
+    'Test database schema is incomplete. Run the database migrations first.',
+  );
+}
+
+// Verify task ownership column exists.
+const ownershipColumn = await pool.query(`
+  SELECT 1
+  FROM information_schema.columns
+  WHERE table_schema = 'public'
+    AND table_name = 'tasks'
+    AND column_name = 'user_id'
+    AND is_nullable = 'NO'
+`);
+
+if (ownershipColumn.rowCount !== 1) {
+  throw new Error(
+    'Test database is missing the required tasks.user_id NOT NULL column.',
+  );
+}
