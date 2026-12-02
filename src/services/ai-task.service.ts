@@ -7,7 +7,6 @@ import {
   createTask,
   getTasks,
   updateTask,
-  deleteTask,
 } from '../repositories/task.repository.js';
 
 const taskActionSchema = z.discriminatedUnion('action', [
@@ -37,8 +36,12 @@ const taskActionSchema = z.discriminatedUnion('action', [
   }),
 ]);
 
-export async function executeAITaskCommand(prompt: string) {
-  const tasks = await getTasks();
+export async function executeAITaskCommand(
+  userId: string,
+  prompt: string,
+) {
+  // Fetch only tasks belonging to the authenticated user.
+  const tasks = await getTasks(userId);
 
   const instructions = `
 You are an AI task management assistant.
@@ -101,7 +104,7 @@ ${prompt}
 
   switch (data.action) {
     case 'create': {
-      const task = await createTask({
+      const task = await createTask(userId, {
         title: data.title,
         description: data.description,
       });
@@ -130,11 +133,17 @@ ${prompt}
         };
       }
 
-      const updatedTask = await updateTask(data.taskId, {
+      const updatedTask = await updateTask(userId, data.taskId, {
         title: data.title,
         description: data.description,
         status: data.status,
       });
+
+      if (!updatedTask) {
+        return {
+          message: 'The requested task was not found.',
+        };
+      }
 
       return {
         message: 'Task updated successfully.',

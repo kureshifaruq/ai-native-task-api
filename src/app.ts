@@ -12,6 +12,11 @@ import {
   updateTask,
   deleteTask,
 } from './repositories/task.repository.js';
+import {
+  authenticate,
+  registerAuthDecorators,
+} from './plugins/authenticate.js';
+import authRoutes from './auth/auth.routes.js';
 
 import { executeAITaskCommand } from './services/ai-task.service.js';
 import swagger from '@fastify/swagger';
@@ -35,6 +40,12 @@ export async function buildApp() {
     sign: {
       expiresIn: '1h',
     },
+  });
+
+  await registerAuthDecorators(app);
+
+  await app.register(authRoutes, {
+    prefix: '/auth',
   });
 
   await app.register(rateLimit, {
@@ -153,6 +164,7 @@ export async function buildApp() {
   app.post(
     '/tasks',
     {
+      preHandler: authenticate,
       schema: {
         tags: ['Tasks'],
         summary: 'Create a new task',
@@ -232,7 +244,7 @@ export async function buildApp() {
         });
       }
 
-      const task = await createTask(result.data);
+      const task = await createTask(request.user.sub, result.data);
       return reply.code(201).send({ data: task });
     },
   );
@@ -242,6 +254,7 @@ export async function buildApp() {
   app.get(
     '/tasks',
     {
+      preHandler: authenticate,
       schema: {
         tags: ['Tasks'],
         summary: 'Get all tasks',
@@ -283,8 +296,8 @@ export async function buildApp() {
         },
       },
     },
-    async () => {
-      const tasks = await getTasks();
+    async request => {
+      const tasks = await getTasks(request.user.sub);
       return { data: tasks };
     },
   );
@@ -293,6 +306,7 @@ export async function buildApp() {
   app.get(
     '/tasks/:id',
     {
+      preHandler: authenticate,
       schema: {
         tags: ['Tasks'],
         summary: 'Get task by ID',
@@ -378,7 +392,7 @@ export async function buildApp() {
         });
       }
 
-      const task = await getTaskById(params.data.id);
+      const task = await getTaskById(request.user.sub, params.data.id);
 
       if (!task) {
         return reply.code(404).send({
@@ -397,6 +411,7 @@ export async function buildApp() {
   app.patch(
     '/tasks/:id',
     {
+      preHandler: authenticate,
       schema: {
         tags: ['Tasks'],
         summary: 'Update a task',
@@ -534,7 +549,11 @@ export async function buildApp() {
         });
       }
 
-      const task = await updateTask(params.data.id, body.data);
+      const task = await updateTask(
+        request.user.sub,
+        params.data.id,
+        body.data,
+      );
 
       if (!task) {
         return reply.code(404).send({
@@ -553,6 +572,7 @@ export async function buildApp() {
   app.delete(
     '/tasks/:id',
     {
+      preHandler: authenticate,
       schema: {
         tags: ['Tasks'],
         summary: 'Delete a task',
@@ -624,7 +644,10 @@ export async function buildApp() {
         });
       }
 
-      const deleted = await deleteTask(params.data.id);
+      const deleted = await deleteTask(
+        request.user.sub,
+        params.data.id,
+      );
 
       if (!deleted) {
         return reply.code(404).send({
@@ -646,6 +669,7 @@ export async function buildApp() {
     '/ai/ask',
 
     {
+      preHandler: authenticate,
       config: {
         rateLimit: {
           max: 10,
@@ -687,7 +711,10 @@ export async function buildApp() {
         });
       }
 
-      const response = await executeAITaskCommand(result.data.prompt);
+      const response = await executeAITaskCommand(
+        request.user.sub,
+        result.data.prompt,
+      );
       return reply.send({
         data: response,
       });
@@ -698,6 +725,7 @@ export async function buildApp() {
   app.post(
     '/ai/confirm-delete',
     {
+      preHandler: authenticate,
       config: {
         rateLimit: {
           max: 10,
@@ -747,7 +775,11 @@ export async function buildApp() {
         });
       }
 
-      const task = await getTaskById(result.data.taskId);
+      const task = await getTaskById(
+        request.user.sub,
+        result.data.taskId,
+      );
+
       if (!task) {
         return reply.code(404).send({
           error: {
@@ -758,7 +790,10 @@ export async function buildApp() {
       }
 
 
-      const deleted = await deleteTask(result.data.taskId);
+      const deleted = await deleteTask(
+        request.user.sub,
+        result.data.taskId,
+      );
       if (!deleted) {
         return reply.code(404).send({
           error: {

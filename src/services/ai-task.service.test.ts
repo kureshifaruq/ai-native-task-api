@@ -7,7 +7,6 @@ import {
   createTask,
   getTasks,
   updateTask,
-  deleteTask,
 } from '../repositories/task.repository.js';
 
 import { generateAIResponse } from './gemini.service.js';
@@ -16,20 +15,20 @@ vi.mock('../repositories/task.repository.js', () => ({
   createTask: vi.fn(),
   getTasks: vi.fn(),
   updateTask: vi.fn(),
-  deleteTask: vi.fn(),
 }));
 
 vi.mock('./gemini.service.js', () => ({
   generateAIResponse: vi.fn(),
 }));
 
+const userId = '11111111-1111-4111-8111-111111111111';
 const taskId = 'dd934a4e-758a-4d64-a0eb-655b41a1cd50';
 
 const mockTask = {
   id: taskId,
   title: 'Build my portfolio website',
   status: 'pending' as const,
-  createdAt: new Date('2026-11-18T07:33:23.735Z'),
+  createdAt: '2026-11-18T07:33:23.735Z',
 };
 
 describe('AI Task Service', () => {
@@ -51,9 +50,14 @@ describe('AI Task Service', () => {
       title: 'Learn TypeScript',
     });
 
-    const result = await executeAITaskCommand('Create a task to learn TypeScript');
+    const result = await executeAITaskCommand(
+      userId,
+      'Create a task to learn TypeScript',
+    );
 
-    expect(createTask).toHaveBeenCalledWith({
+    expect(getTasks).toHaveBeenCalledWith(userId);
+
+    expect(createTask).toHaveBeenCalledWith(userId, {
       title: 'Learn TypeScript',
       description: undefined,
     });
@@ -66,8 +70,12 @@ describe('AI Task Service', () => {
       JSON.stringify({ action: 'list' }),
     );
 
-    const result = await executeAITaskCommand('Show all tasks');
+    const result = await executeAITaskCommand(
+      userId,
+      'Show all tasks',
+    );
 
+    expect(getTasks).toHaveBeenCalledWith(userId);
     expect(result.data).toEqual([mockTask]);
     expect(result.message).toBe('Found 1 task(s).');
   });
@@ -87,10 +95,13 @@ describe('AI Task Service', () => {
     });
 
     const result = await executeAITaskCommand(
+      userId,
       'Mark my portfolio task as completed',
     );
 
-    expect(updateTask).toHaveBeenCalledWith(taskId, {
+    expect(getTasks).toHaveBeenCalledWith(userId);
+
+    expect(updateTask).toHaveBeenCalledWith(userId, taskId, {
       title: undefined,
       description: undefined,
       status: 'completed',
@@ -108,16 +119,16 @@ describe('AI Task Service', () => {
     );
 
     const result = await executeAITaskCommand(
+      userId,
       'Delete my portfolio task',
     );
 
+    expect(getTasks).toHaveBeenCalledWith(userId);
     expect(result.confirmationRequired).toBe(true);
     expect(result.data).toEqual({
       id: taskId,
       title: mockTask.title,
     });
-
-    expect(deleteTask).not.toHaveBeenCalled();
   });
 
   it('returns a message when the task does not exist', async () => {
@@ -130,10 +141,13 @@ describe('AI Task Service', () => {
       }),
     );
 
-    const result = await executeAITaskCommand('Delete a task');
+    const result = await executeAITaskCommand(
+      userId,
+      'Delete a task',
+    );
 
+    expect(getTasks).toHaveBeenCalledWith(userId);
     expect(result.message).toBe('The requested task was not found.');
-    expect(deleteTask).not.toHaveBeenCalled();
   });
 
   it('handles invalid AI responses', async () => {
@@ -142,7 +156,7 @@ describe('AI Task Service', () => {
     );
 
     await expect(
-      executeAITaskCommand('Do something'),
+      executeAITaskCommand(userId, 'Do something'),
     ).rejects.toThrow('AI returned an invalid response');
   });
 
@@ -151,7 +165,10 @@ describe('AI Task Service', () => {
       JSON.stringify({ action: 'unknown' }),
     );
 
-    const result = await executeAITaskCommand('Do something');
+    const result = await executeAITaskCommand(
+      userId,
+      'Do something',
+    );
 
     expect(result.message).toBe(
       'I could not understand that task request. Please try again.',

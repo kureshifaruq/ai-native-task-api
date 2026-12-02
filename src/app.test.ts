@@ -7,17 +7,48 @@ import {
   expect,
   it,
 } from 'vitest';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, InjectOptions } from 'fastify';
 import { buildApp } from './app.js';
 import { pool } from './config/database.js';
 
 describe('AI-native Task API', () => {
   let app: FastifyInstance;
+  let authToken: string;
+
+  const authHeaders = () => ({
+    authorization: `Bearer ${authToken}`,
+  });
+
+  async function injectAsUser(options: InjectOptions) {
+    return app.inject({
+      ...options,
+      headers: {
+        ...options.headers,
+        ...authHeaders(),
+      },
+    });
+  }
 
   beforeEach(async () => {
-    // Ensure each test starts with an empty tasks table.
-    await pool.query('TRUNCATE TABLE tasks');
+    // Remove test data so every test starts with a clean database.
+    await pool.query('TRUNCATE TABLE tasks, users CASCADE');
+
     app = await buildApp();
+
+    // Register a test user and capture the JWT for protected routes.
+    const registerResponse = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      payload: {
+        email: 'test-user@example.com',
+        password: 'TestPassword123!',
+      },
+    });
+
+    expect(registerResponse.statusCode).toBe(201);
+
+    authToken = registerResponse.json().data.token;
+    expect(authToken).toBeDefined();
   });
 
   afterEach(async () => {
@@ -25,18 +56,17 @@ describe('AI-native Task API', () => {
   });
 
   afterAll(async () => {
-    // Close the shared database connection pool.
     await pool.end();
   });
 
-  // Helper to create a task and return its ID.
   async function createTestTask(title = 'Test task') {
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'POST',
       url: '/tasks',
       payload: { title },
     });
 
+    expect(response.statusCode).toBe(201);
     return response.json().data.id as string;
   }
 
@@ -54,7 +84,7 @@ describe('AI-native Task API', () => {
   });
 
   it('creates a task with valid input', async () => {
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'POST',
       url: '/tasks',
       payload: {
@@ -70,7 +100,7 @@ describe('AI-native Task API', () => {
   });
 
   it('rejects an empty title', async () => {
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'POST',
       url: '/tasks',
       payload: { title: '' },
@@ -83,7 +113,7 @@ describe('AI-native Task API', () => {
   it('lists created tasks', async () => {
     await createTestTask('Test task');
 
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'GET',
       url: '/tasks',
     });
@@ -96,7 +126,7 @@ describe('AI-native Task API', () => {
   it('gets a task by ID', async () => {
     const taskId = await createTestTask('Find this task');
 
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'GET',
       url: `/tasks/${taskId}`,
     });
@@ -107,7 +137,7 @@ describe('AI-native Task API', () => {
   });
 
   it('returns 404 when a task does not exist', async () => {
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'GET',
       url: '/tasks/00000000-0000-4000-8000-000000000001',
     });
@@ -117,7 +147,7 @@ describe('AI-native Task API', () => {
   });
 
   it('rejects an invalid task ID', async () => {
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'GET',
       url: '/tasks/invalid-id',
     });
@@ -129,7 +159,7 @@ describe('AI-native Task API', () => {
   it('updates a task title', async () => {
     const taskId = await createTestTask();
 
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'PATCH',
       url: `/tasks/${taskId}`,
       payload: { title: 'Updated task title' },
@@ -142,7 +172,7 @@ describe('AI-native Task API', () => {
   it('updates a task status', async () => {
     const taskId = await createTestTask();
 
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'PATCH',
       url: `/tasks/${taskId}`,
       payload: { status: 'completed' },
@@ -155,7 +185,7 @@ describe('AI-native Task API', () => {
   it('rejects an empty update request', async () => {
     const taskId = await createTestTask();
 
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'PATCH',
       url: `/tasks/${taskId}`,
       payload: {},
@@ -168,7 +198,7 @@ describe('AI-native Task API', () => {
   it('rejects an invalid task status', async () => {
     const taskId = await createTestTask();
 
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'PATCH',
       url: `/tasks/${taskId}`,
       payload: { status: 'invalid' },
@@ -179,7 +209,7 @@ describe('AI-native Task API', () => {
   });
 
   it('returns 404 when updating a nonexistent task', async () => {
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'PATCH',
       url: '/tasks/00000000-0000-4000-8000-000000000001',
       payload: { title: 'Updated title' },
@@ -192,14 +222,14 @@ describe('AI-native Task API', () => {
   it('deletes an existing task', async () => {
     const taskId = await createTestTask();
 
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'DELETE',
       url: `/tasks/${taskId}`,
     });
 
     expect(response.statusCode).toBe(204);
 
-    const getResponse = await app.inject({
+    const getResponse = await injectAsUser({
       method: 'GET',
       url: `/tasks/${taskId}`,
     });
@@ -208,7 +238,7 @@ describe('AI-native Task API', () => {
   });
 
   it('returns 404 when deleting a nonexistent task', async () => {
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'DELETE',
       url: '/tasks/00000000-0000-4000-8000-000000000001',
     });
@@ -217,11 +247,10 @@ describe('AI-native Task API', () => {
     expect(response.json().error.code).toBe('TASK_NOT_FOUND');
   });
 
-
   it('deletes a task after explicit confirmation', async () => {
     const taskId = await createTestTask('Task to delete');
 
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'POST',
       url: '/ai/confirm-delete',
       payload: {
@@ -235,7 +264,7 @@ describe('AI-native Task API', () => {
       'Task deleted successfully.',
     );
 
-    const getResponse = await app.inject({
+    const getResponse = await injectAsUser({
       method: 'GET',
       url: `/tasks/${taskId}`,
     });
@@ -246,7 +275,7 @@ describe('AI-native Task API', () => {
   it('rejects deletion without explicit confirmation', async () => {
     const taskId = await createTestTask('Task to keep');
 
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'POST',
       url: '/ai/confirm-delete',
       payload: {
@@ -257,7 +286,7 @@ describe('AI-native Task API', () => {
 
     expect(response.statusCode).toBe(400);
 
-    const getResponse = await app.inject({
+    const getResponse = await injectAsUser({
       method: 'GET',
       url: `/tasks/${taskId}`,
     });
@@ -266,7 +295,7 @@ describe('AI-native Task API', () => {
   });
 
   it('returns 404 when confirming deletion of a nonexistent task', async () => {
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'POST',
       url: '/ai/confirm-delete',
       payload: {
@@ -279,10 +308,8 @@ describe('AI-native Task API', () => {
     expect(response.json().error.code).toBe('TASK_NOT_FOUND');
   });
 
-
-
   it('returns 429 when the AI delete confirmation rate limit is exceeded', async () => {
-    let lastResponse = await app.inject({
+    let lastResponse = await injectAsUser({
       method: 'POST',
       url: '/ai/confirm-delete',
       payload: {
@@ -292,7 +319,7 @@ describe('AI-native Task API', () => {
     });
 
     for (let i = 1; i < 11; i++) {
-      lastResponse = await app.inject({
+      lastResponse = await injectAsUser({
         method: 'POST',
         url: '/ai/confirm-delete',
         payload: {
@@ -311,9 +338,8 @@ describe('AI-native Task API', () => {
     );
   });
 
-
   it('rejects request bodies larger than 1 MB', async () => {
-    const response = await app.inject({
+    const response = await injectAsUser({
       method: 'POST',
       url: '/tasks',
       headers: {
@@ -339,4 +365,12 @@ describe('AI-native Task API', () => {
     expect(response.headers['x-frame-options']).toBe('SAMEORIGIN');
   });
 
+  it('rejects requests to protected routes without a token', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/tasks',
+    });
+
+    expect(response.statusCode).toBe(401);
+  });
 });

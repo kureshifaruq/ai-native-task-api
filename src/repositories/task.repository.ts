@@ -33,49 +33,54 @@ function mapTask(row: TaskRow): Task {
   };
 }
 
-// Create a task in PostgreSQL.
+// Create a task for a specific user.
 export async function createTask(
+  userId: string,
   input: { title: string; description?: string },
 ): Promise<Task> {
   const id = randomUUID();
 
   const result = await pool.query<TaskRow>(
-    `INSERT INTO tasks (id, title, description)
-     VALUES ($1, $2, $3)
+    `INSERT INTO tasks (id, user_id, title, description)
+     VALUES ($1, $2, $3, $4)
      RETURNING id, title, description, status, created_at`,
-    [id, input.title, input.description ?? null],
+    [id, userId, input.title, input.description ?? null],
   );
 
   return mapTask(result.rows[0]!);
 }
 
-// Retrieve all tasks from PostgreSQL.
-export async function getTasks(): Promise<Task[]> {
+// Retrieve all tasks belonging to a specific user.
+export async function getTasks(userId: string): Promise<Task[]> {
   const result = await pool.query<TaskRow>(
     `SELECT id, title, description, status, created_at
      FROM tasks
+     WHERE user_id = $1
      ORDER BY created_at DESC, id DESC`,
+    [userId],
   );
 
   return result.rows.map(mapTask);
 }
 
-
-
-// Retrieve one task by ID.
-export async function getTaskById(id: string): Promise<Task | null> {
+// Retrieve one task belonging to a specific user.
+export async function getTaskById(
+  userId: string,
+  id: string,
+): Promise<Task | null> {
   const result = await pool.query<TaskRow>(
     `SELECT id, title, description, status, created_at
      FROM tasks
-     WHERE id = $1`,
-    [id],
+     WHERE user_id = $1 AND id = $2`,
+    [userId, id],
   );
 
   return result.rows[0] ? mapTask(result.rows[0]) : null;
 }
 
-// Update an existing task.
+// Update a task belonging to a specific user.
 export async function updateTask(
+  userId: string,
   id: string,
   input: {
     title?: string;
@@ -102,15 +107,20 @@ export async function updateTask(
   }
 
   if (fields.length === 0) {
-    return getTaskById(id);
+    return getTaskById(userId, id);
   }
 
+  values.push(userId);
+  const userIdPosition = values.length;
+
   values.push(id);
+  const taskIdPosition = values.length;
 
   const result = await pool.query<TaskRow>(
     `UPDATE tasks
      SET ${fields.join(', ')}
-     WHERE id = $${values.length}
+     WHERE user_id = $${userIdPosition}
+       AND id = $${taskIdPosition}
      RETURNING id, title, description, status, created_at`,
     values,
   );
@@ -118,13 +128,16 @@ export async function updateTask(
   return result.rows[0] ? mapTask(result.rows[0]) : null;
 }
 
-// Delete a task by ID.
-export async function deleteTask(id: string): Promise<boolean> {
+// Delete a task belonging to a specific user.
+export async function deleteTask(
+  userId: string,
+  id: string,
+): Promise<boolean> {
   const result = await pool.query(
-    `DELETE FROM tasks WHERE id = $1`,
-    [id],
+    `DELETE FROM tasks
+     WHERE user_id = $1 AND id = $2`,
+    [userId, id],
   );
 
   return result.rowCount === 1;
 }
-
