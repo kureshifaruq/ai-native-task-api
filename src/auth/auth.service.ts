@@ -8,6 +8,7 @@ import {
   verifyPassword,
 } from './password.service.js';
 
+
 export async function registerUser(
   app: FastifyInstance,
   email: string,
@@ -23,7 +24,24 @@ export async function registerUser(
 
   const passwordHash = await hashPassword(password);
 
-  const user = await createUser(normalizedEmail, passwordHash);
+  let user;
+
+  try {
+    user = await createUser(normalizedEmail, passwordHash);
+  } catch (error) {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === '23505' &&
+      'constraint' in error &&
+      error.constraint === 'users_email_lower_unique_idx'
+    ) {
+      throw new Error('Email is already registered');
+    }
+
+    throw error;
+  }
 
   const token = app.jwt.sign({
     sub: user.id,
@@ -39,6 +57,7 @@ export async function registerUser(
     token,
   };
 }
+
 
 export async function loginUser(
   app: FastifyInstance,

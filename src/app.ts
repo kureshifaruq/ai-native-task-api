@@ -13,8 +13,7 @@ import {
   deleteTask,
 } from './repositories/task.repository.js';
 import {
-  authenticate,
-  registerAuthDecorators,
+  authenticate
 } from './plugins/authenticate.js';
 import authRoutes from './auth/auth.routes.js';
 
@@ -38,20 +37,16 @@ export async function buildApp() {
   await app.register(jwt, {
     secret: env.JWT_SECRET,
     sign: {
+      algorithm: 'HS256',
       expiresIn: '1h',
     },
-  });
-
-  await registerAuthDecorators(app);
-
-  await app.register(authRoutes, {
-    prefix: '/auth',
   });
 
   await app.register(rateLimit, {
     max: 100,
     timeWindow: '1 minute',
   });
+
 
   await app.register(swagger, {
     openapi: {
@@ -61,11 +56,26 @@ export async function buildApp() {
           'Task management API with AI-powered natural language commands',
         version: '1.0.0',
       },
+      security: [{ bearerAuth: [] }],
+      components: {
+        securitySchemes: {
+          bearerAuth: {
+            type: 'http',
+            scheme: 'bearer',
+            bearerFormat: 'JWT',
+            description: 'Enter your JWT access token',
+          },
+        },
+      },
     },
   });
 
   await app.register(swaggerUI, {
     routePrefix: '/docs',
+  });
+
+  await app.register(authRoutes, {
+    prefix: '/auth',
   });
 
   const taskIdSchema = z.string().uuid();
@@ -107,11 +117,6 @@ export async function buildApp() {
       'validation' in error &&
       Array.isArray(error.validation);
 
-    const message =
-      error instanceof Error
-        ? error.message
-        : 'An unexpected error occurred';
-
     return reply.code(statusCode).send({
       error: {
         code:
@@ -129,7 +134,7 @@ export async function buildApp() {
               ? 'An unexpected error occurred'
               : isValidationError
                 ? 'Request body is invalid'
-                : message,
+                : 'Request could not be processed',
       },
     });
   });
@@ -141,6 +146,7 @@ export async function buildApp() {
     {
       schema: {
         tags: ['Health'],
+        security: [],
         summary: 'Check API health',
         response: {
           200: {

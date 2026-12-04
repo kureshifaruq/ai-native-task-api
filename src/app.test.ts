@@ -373,4 +373,38 @@ describe('AI-native Task API', () => {
 
     expect(response.statusCode).toBe(401);
   });
+
+
+  it('returns 429 when the registration rate limit is exceeded', async () => {
+    for (let i = 1; i <= 5; i++) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/auth/register',
+        payload: {
+          email: `rate-limit-${i}@example.com`,
+          password: 'TestPassword123!',
+        },
+      });
+  
+      expect(response.statusCode).toBe(i <= 4 ? 201 : 429);
+    }
+  });
+
+  it('returns 429 when the login rate limit is exceeded', async () => {
+    let lastResponse;
+
+    for (let i = 1; i <= 6; i++) {
+      lastResponse = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        payload: {
+          email: 'test-user@example.com',
+          password: 'WrongPassword123!',
+        },
+      });
+    }
+
+    expect(lastResponse!.statusCode).toBe(429);
+  });
+
 });

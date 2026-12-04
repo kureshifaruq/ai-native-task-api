@@ -1,33 +1,44 @@
 
 import { z } from 'zod';
 
-const envSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'test', 'production'])
-    .default('development'),
+const envSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'])
+      .default('development'),
 
-  PORT: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(65535)
-    .default(3000),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
 
-  // CORS configuration
-  CORS_ORIGIN: z.string().default('http://localhost:5173'),
+    CORS_ORIGIN: z.string().url(),
 
-  // JWT authentication
-  JWT_SECRET: z.string().min(64, 'JWT_SECRET must be at least 64 characters'),
+    JWT_SECRET: z
+      .string()
+      .regex(
+        /^[a-fA-F0-9]{128}$/,
+        'JWT_SECRET must be a 64-byte hexadecimal secret',
+      ),
 
-  DB_HOST: z.string().min(1),
-  DB_PORT: z.coerce.number().int().min(1).max(65535).default(5432),
-  DB_NAME: z.string().min(1),
-  DB_USER: z.string().min(1),
-  DB_PASSWORD: z.string().min(1),
-  DB_MAX_CONNECTIONS: z.coerce.number().int().positive().default(10),
+    DB_HOST: z.string().min(1),
+    DB_PORT: z.coerce.number().int().min(1).max(65535).default(5432),
+    DB_NAME: z.string().min(1),
+    DB_USER: z.string().min(1),
+    DB_PASSWORD: z.string().min(1),
+    DB_MAX_CONNECTIONS: z.coerce.number().int().positive().default(10),
 
-  GEMINI_API_KEY: z.string().optional(),
-});
+    GEMINI_API_KEY: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.NODE_ENV === 'production' &&
+      !data.CORS_ORIGIN.startsWith('https://')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CORS_ORIGIN'],
+        message: 'Production CORS_ORIGIN must use HTTPS',
+      });
+    }
+  });
 
 const result = envSchema.safeParse(process.env);
 
