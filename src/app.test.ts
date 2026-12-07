@@ -385,7 +385,7 @@ describe('AI-native Task API', () => {
           password: 'TestPassword123!',
         },
       });
-  
+
       expect(response.statusCode).toBe(i <= 4 ? 201 : 429);
     }
   });
@@ -405,6 +405,136 @@ describe('AI-native Task API', () => {
     }
 
     expect(lastResponse!.statusCode).toBe(429);
+  });
+
+
+  // Authentication tests
+
+  it('registers a new user successfully', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      payload: {
+        email: 'new-user@example.com',
+        password: 'NewPassword123!',
+      },
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json().success).toBe(true);
+    expect(response.json().data.user.email).toBe('new-user@example.com');
+    expect(response.json().data.token).toBeDefined();
+    expect(response.json().data.user.password).toBeUndefined();
+  });
+
+  it('rejects registration with an already registered email', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      payload: {
+        email: 'test-user@example.com',
+        password: 'TestPassword123!',
+      },
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json().message).toBe('Email is already registered');
+  });
+
+  it('rejects registration with invalid input', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      payload: {
+        email: 'invalid-email',
+        password: '123',
+      },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().message).toContain('body/email');
+  });
+
+  it('logs in an existing user successfully', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      payload: {
+        email: 'test-user@example.com',
+        password: 'TestPassword123!',
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().success).toBe(true);
+    expect(response.json().data.token).toBeDefined();
+    expect(response.json().data.user.email).toBe('test-user@example.com');
+  });
+
+  it('rejects login with an incorrect password', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      payload: {
+        email: 'test-user@example.com',
+        password: 'WrongPassword123!',
+      },
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json().message).toBe('Invalid email or password');
+  });
+
+  it('returns the authenticated user from /auth/me', async () => {
+    const response = await injectAsUser({
+      method: 'GET',
+      url: '/auth/me',
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().success).toBe(true);
+    expect(response.json().data.email).toBe('test-user@example.com');
+    expect(response.json().data.id).toBeDefined();
+  });
+
+  it('rejects an invalid JWT on /auth/me', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/auth/me',
+      headers: {
+        authorization: 'Bearer invalid-token',
+      },
+    });
+
+    expect(response.statusCode).toBe(401);
+  });
+
+  it('prevents one user from accessing another user task', async () => {
+    const taskId = await createTestTask('User A private task');
+
+    const registerResponse = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      payload: {
+        email: 'user-b@example.com',
+        password: 'UserBPassword123!',
+      },
+    });
+
+    expect(registerResponse.statusCode).toBe(201);
+
+    const userBToken = registerResponse.json().data.token as string;
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/tasks/${taskId}`,
+      headers: {
+        authorization: `Bearer ${userBToken}`,
+      },
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json().error.code).toBe('TASK_NOT_FOUND');
   });
 
 });

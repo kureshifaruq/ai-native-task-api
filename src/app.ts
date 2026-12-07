@@ -48,31 +48,33 @@ export async function buildApp() {
   });
 
 
-  await app.register(swagger, {
-    openapi: {
-      info: {
-        title: 'AI-native Task API',
-        description:
-          'Task management API with AI-powered natural language commands',
-        version: '1.0.0',
-      },
-      security: [{ bearerAuth: [] }],
-      components: {
-        securitySchemes: {
-          bearerAuth: {
-            type: 'http',
-            scheme: 'bearer',
-            bearerFormat: 'JWT',
-            description: 'Enter your JWT access token',
+  if (env.NODE_ENV !== 'production') {
+    await app.register(swagger, {
+      openapi: {
+        info: {
+          title: 'AI-native Task API',
+          description:
+            'Task management API with AI-powered natural language commands',
+          version: '1.0.0',
+        },
+        security: [{ bearerAuth: [] }],
+        components: {
+          securitySchemes: {
+            bearerAuth: {
+              type: 'http',
+              scheme: 'bearer',
+              bearerFormat: 'JWT',
+              description: 'Enter your JWT access token',
+            },
           },
         },
       },
-    },
-  });
+    });
 
-  await app.register(swaggerUI, {
-    routePrefix: '/docs',
-  });
+    await app.register(swaggerUI, {
+      routePrefix: '/docs',
+    });
+  }
 
   await app.register(authRoutes, {
     prefix: '/auth',

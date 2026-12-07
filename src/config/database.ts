@@ -28,3 +28,8 @@ export async function checkDatabaseConnection(): Promise<void> {
     client.release();
   }
 }
+
+// Close all PostgreSQL connections during application shutdown.
+export async function closeDatabaseConnection(): Promise<void> {
+  await pool.end();
+}
