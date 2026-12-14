@@ -1,0 +1,4 @@
+-- Intentionally a no-op.
+-- This baseline migration may adopt an existing tasks table.
+-- We cannot safely determine whether this migration originally created it.
+-- Preserve the table and its data during rollback.
